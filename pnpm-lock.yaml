@@ -174,7 +174,7 @@ importers:
     devDependencies:
       '@convex-dev/eslint-plugin':
         specifier: ^2.0.0
-        version: 2.0.0(convex@1.38.0)(eslint@10.3.0)(typescript@5.9.3)
+        version: 2.0.0(convex@1.48.0)(eslint@10.3.0)(typescript@5.9.3)
       '@edge-runtime/vm':
         specifier: 5.0.0
         version: 5.0.0
@@ -195,10 +195,10 @@ importers:
         version: 3.0.0
       convex:
         specifier: ^1.38.0
-        version: 1.38.0
+        version: 1.48.0
       convex-test:
         specifier: ^0.0.41
-        version: 0.0.41(convex@1.38.0)
+        version: 0.0.41(convex@1.48.0)
       eslint:
         specifier: ^10.3.0
         version: 10.3.0
@@ -802,9 +802,9 @@ packages:
     peerDependencies:
       convex: ^1.16.4
 
-  convex@1.38.0:
-    resolution: {integrity: sha512-122AC6y5lUS7mr39cluLw9+TOtRX5d/XxeivHhHObs/NTXoVvOnIgDzexVcxaz6Rk0oLFSoydSR1rDCltEz/0A==}
-    engines: {node: '>=18.0.0', npm: '>=7.0.0'}
+  convex@1.48.0:
+    resolution: {integrity: sha512-M9jEgTvCN8ziP/VgQQUH+j0ijM7g+NmQd8tFlvETK8/HMC/aaqHZwcu4hBO30X5DV2VIyYK4mOoLQGIb1766ew==}
+    engines: {node: '>=20.0.0', npm: '>=7.0.0'}
     hasBin: true
     peerDependencies:
       '@auth0/auth0-react': ^2.0.1
@@ -1438,11 +1438,11 @@ packages:
 
 snapshots:
 
-  '@convex-dev/eslint-plugin@2.0.0(convex@1.38.0)(eslint@10.3.0)(typescript@5.9.3)':
+  '@convex-dev/eslint-plugin@2.0.0(convex@1.48.0)(eslint@10.3.0)(typescript@5.9.3)':
     dependencies:
       '@typescript-eslint/types': 8.58.2
       '@typescript-eslint/utils': 8.58.2(eslint@10.3.0)(typescript@5.9.3)
-      convex: 1.38.0
+      convex: 1.48.0
     transitivePeerDependencies:
       - eslint
       - supports-color
@@ -1944,11 +1944,11 @@ snapshots:
 
   convert-source-map@2.0.0: {}
 
-  convex-test@0.0.41(convex@1.38.0):
+  convex-test@0.0.41(convex@1.48.0):
     dependencies:
-      convex: 1.38.0
+      convex: 1.48.0
 
-  convex@1.38.0:
+  convex@1.48.0:
     dependencies:
       esbuild: 0.27.0
       prettier: 3.8.3
