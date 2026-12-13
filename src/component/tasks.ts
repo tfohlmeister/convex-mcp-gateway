@@ -687,6 +687,10 @@ export const getTaskForOwner = query({
   handler: async (ctx, args) => {
     const row = await getRow(ctx, args.taskId);
     if (!row || !isOwnedBy(row, args.ownerSubject, args.scope)) return null;
+    // Kept so direct callers observe expiry without changing ComponentApi args;
+    // Convex may cache query results until the row changes, so the gateway's
+    // HTTP handler also checks `expiresAt <= Date.now()` on `tasks/get`.
+    // eslint-disable-next-line @convex-dev/no-time-or-random-in-queries
     if (isExpired(row, Date.now())) return null;
     return descriptor(row);
   },

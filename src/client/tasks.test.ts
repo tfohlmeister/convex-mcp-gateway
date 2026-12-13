@@ -103,13 +103,14 @@ function harness(tasks: McpTasksOptions | undefined) {
   const api = component();
   const mutations: Call[] = [];
   let cancelOutcome: Record<string, unknown> | null = null;
+  const now = Date.now();
   const taskRow = {
     taskId: "task-1",
     toolName: registeredTool.name,
     status: "working",
-    createdAt: 1,
-    updatedAt: 1,
-    expiresAt: 2,
+    createdAt: now,
+    updatedAt: now,
+    expiresAt: now + 60_000,
   };
   const ctx = {
     runQuery: async (ref: unknown, args?: Record<string, unknown>) => {
@@ -170,12 +171,13 @@ function harness(tasks: McpTasksOptions | undefined) {
 describe("task-augmented tools/call with a host executor", () => {
   test("execute receives the task context and dispatch never runs", async () => {
     const started: unknown[] = [];
-    const { api, ctx, mutations, options } = harness({
+    const { api, ctx, mutations, options, taskRow } = harness({
       execute: async (_ctx, task) => {
         started.push(task);
       },
       pollIntervalMs: 500,
     });
+    taskRow.expiresAt = 2;
 
     const response = await handleMcpRequest(
       ctx,
@@ -721,6 +723,23 @@ describe("SEP-2663 wire shape", () => {
     expect(
       (body.result as { cacheScope?: string }).cacheScope,
     ).toBeUndefined();
+  });
+
+  test("tasks/get treats an expired descriptor as unknown even if returned from query cache", async () => {
+    const { api, ctx, options, taskRow } = harness({});
+    taskRow.expiresAt = Date.now() - 1;
+
+    const response = await handleMcpRequest(
+      ctx,
+      request(54, "tasks/get", { taskId: "task-1" }, { name: "task-1" }),
+      api,
+      options,
+    );
+    const body = (await response.json()) as {
+      error?: { code: number; message: string };
+    };
+    expect(body.error?.code).toBe(-32602);
+    expect(body.error?.message).toBe("Unknown task: task-1");
   });
 
   test("cancelling an already terminal task acks like a live one", async () => {

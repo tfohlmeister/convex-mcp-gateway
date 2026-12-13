@@ -37,40 +37,42 @@ describe("sessions", () => {
   });
 
   test("touchSession updates lastSeenAt and reports presence", async () => {
-    const t = convexTest(schema, modules);
-    await t.run(async (ctx) => {
-      // Establish a session, then advance the wall clock and touch it.
-      vi.useFakeTimers();
+    vi.useFakeTimers();
+    try {
+      const t = convexTest(schema, modules);
+      // Establish a session, then advance the wall clock in a new transaction
+      // and touch it.
       vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
-      await ctx.runMutation(api.sessions.createSession, {
+      await t.mutation(api.sessions.createSession, {
         sessionId: "s1",
         protocolVersion: "2025-06-18",
         identitySubject: null,
       });
-      const before = await ctx.runQuery(api.sessions.getSession, {
+      const before = await t.query(api.sessions.getSession, {
         sessionId: "s1",
       });
 
       vi.setSystemTime(new Date("2026-01-01T00:05:00Z"));
-      const touched = await ctx.runMutation(api.sessions.touchSession, {
+      const touched = await t.mutation(api.sessions.touchSession, {
         sessionId: "s1",
       });
       expect(touched).toBe(true);
 
-      const after = await ctx.runQuery(api.sessions.getSession, {
+      const after = await t.query(api.sessions.getSession, {
         sessionId: "s1",
       });
       expect(after?.lastSeenAt).toBeGreaterThan(before!.lastSeenAt);
       expect(after?.createdAt).toBe(before!.createdAt);
-      vi.useRealTimers();
 
       // Touching an unknown session is a no-op that reports false.
       expect(
-        await ctx.runMutation(api.sessions.touchSession, {
+        await t.mutation(api.sessions.touchSession, {
           sessionId: "ghost",
         }),
       ).toBe(false);
-    });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("deleteSession returns 'deleted' for an anonymous match", async () => {
@@ -135,11 +137,11 @@ describe("sessions", () => {
   });
 
   test("pruneSessions deletes rows older than the cutoff and keeps newer ones", async () => {
-    const t = convexTest(schema, modules);
-    await t.run(async (ctx) => {
-      vi.useFakeTimers();
+    vi.useFakeTimers();
+    try {
+      const t = convexTest(schema, modules);
       vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
-      await ctx.runMutation(api.sessions.createSession, {
+      await t.mutation(api.sessions.createSession, {
         sessionId: "old",
         protocolVersion: "2025-06-18",
         identitySubject: null,
@@ -147,25 +149,26 @@ describe("sessions", () => {
 
       // Advance 2 hours; 'old' is now stale, create a 'fresh' session.
       vi.setSystemTime(new Date("2026-01-01T02:00:00Z"));
-      await ctx.runMutation(api.sessions.createSession, {
+      await t.mutation(api.sessions.createSession, {
         sessionId: "fresh",
         protocolVersion: "2025-06-18",
         identitySubject: null,
       });
 
       // Prune anything older than 1 hour.
-      const deleted = await ctx.runMutation(api.sessions.pruneSessions, {
+      const deleted = await t.mutation(api.sessions.pruneSessions, {
         olderThanMs: 60 * 60 * 1000,
       });
       expect(deleted).toBe(1);
       expect(
-        await ctx.runQuery(api.sessions.getSession, { sessionId: "old" }),
+        await t.query(api.sessions.getSession, { sessionId: "old" }),
       ).toBeNull();
       expect(
-        await ctx.runQuery(api.sessions.getSession, { sessionId: "fresh" }),
+        await t.query(api.sessions.getSession, { sessionId: "fresh" }),
       ).not.toBeNull();
+    } finally {
       vi.useRealTimers();
-    });
+    }
   });
 
   test("subscribeResource records, is idempotent, and listResourceSubscribers reports", async () => {

@@ -6,10 +6,6 @@ allowBuilds:
 # reach a consumer of `convex-mcp-gateway`; they are pinned to keep CI's
 # vulnerability signal meaningful rather than habitually red.
 #
-#   ws              GHSA-43c4-fjxq-4qpm (uninitialized memory in close())
-#                   and memory-exhaustion DoS from tiny fragments. Enters
-#                   via `convex` / `convex-test`. The previous ^8.20.1 pin
-#                   sat below the fix line for the second advisory.
 #   postcss         path traversal in source-map auto-loading, plus the
 #                   incomplete fix for GHSA-6g55-p6wh-862q. Enters via
 #                   `vite` / `vitest`.
@@ -21,7 +17,6 @@ allowBuilds:
 #                   ^10, so only that line is lifted. Remove once they
 #                   accept ^11.
 overrides:
-  ws: ^8.21.3
   postcss: ^8.5.26
   brace-expansion: ^5.0.9
   "minimatch@^10": ^11.0.1

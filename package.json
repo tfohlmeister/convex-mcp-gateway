@@ -76,15 +76,15 @@
     "convex": "^1.35.0"
   },
   "devDependencies": {
-    "@convex-dev/eslint-plugin": "^2.0.0",
+    "@convex-dev/eslint-plugin": "^6.0.1",
     "@edge-runtime/vm": "5.0.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.10.0",
     "@typescript-eslint/eslint-plugin": "^8.59.3",
     "@typescript-eslint/parser": "^8.59.3",
     "chokidar-cli": "3.0.0",
-    "convex": "^1.38.0",
-    "convex-test": "^0.0.41",
+    "convex": "^1.51.2",
+    "convex-test": "^0.0.76",
     "eslint": "^10.3.0",
     "globals": "^17.6.0",
     "prettier": "^3.4.2",

@@ -257,8 +257,12 @@ describe("tasks: creation and polling", () => {
       vi.setSystemTime(new Date("2026-08-12T00:00:00Z"));
       const t = newTest();
       await t.run(async (ctx) => {
-        await createTask(ctx, { ttlMs: TASK_MIN_TTL_MS });
-        vi.advanceTimersByTime(TASK_MIN_TTL_MS + 1);
+        expect(
+          (await createTask(ctx, { ttlMs: TASK_MIN_TTL_MS })).created,
+        ).toBe(true);
+      });
+      vi.advanceTimersByTime(TASK_MIN_TTL_MS + 1);
+      await t.run(async (ctx) => {
         expect(
           await ctx.runQuery(api.tasks.getTaskForOwner, {
             taskId: "task-1",
@@ -1090,8 +1094,12 @@ describe("tasks: input_required round-trip", () => {
       vi.setSystemTime(new Date("2026-08-12T00:00:00Z"));
       const t = newTest();
       await t.run(async (ctx) => {
-        await createTask(ctx, { ttlMs: TASK_MIN_TTL_MS });
-        vi.advanceTimersByTime(TASK_MIN_TTL_MS + 1);
+        expect(
+          (await createTask(ctx, { ttlMs: TASK_MIN_TTL_MS })).created,
+        ).toBe(true);
+      });
+      vi.advanceTimersByTime(TASK_MIN_TTL_MS + 1);
+      await t.run(async (ctx) => {
         // The row still exists (not pruned) but is expired: a workflow
         // must not get a phantom success it can never surface to owner.
         expect(

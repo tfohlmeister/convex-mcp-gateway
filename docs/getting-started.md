@@ -7,7 +7,7 @@ a local Convex backend.
 ## Prerequisites
 
 - A Convex project (`npx convex dev` works against your deployment)
-- Node 20+
+- Node 22+
 - Optional: any spec-compliant MCP client (the official MCP Inspector
   is the easiest option; IDE plugins and agent runtimes also work) to
   talk to the gateway interactively
