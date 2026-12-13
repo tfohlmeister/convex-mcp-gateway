@@ -6966,9 +6966,11 @@ async function handlePost(
             ? { scope: options.tasks.scope }
             : {}),
         });
-        if (!task) {
+        if (!task || task.expiresAt <= Date.now()) {
           // Unknown, foreign, and expired ids answer identically so a
-          // task's existence never leaks across callers.
+          // task's existence never leaks across callers. Checking `expiresAt`
+          // at the action boundary ensures a cached query result cannot
+          // outlive the task's TTL.
           body = jsonErrorEnvelope(
             message.id,
             INVALID_PARAMS,

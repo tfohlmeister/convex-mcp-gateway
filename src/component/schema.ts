@@ -454,7 +454,9 @@ export default defineSchema({
     // must not know that Tasks exists.
     .index("by_idempotencyKey", ["idempotencyKey"])
     // Bulk owner operations (e.g. cancelling a revoked subject's pending
-    // tasks).
+    // tasks) page in (ownerSubject, _creationTime) order, which
+    // `by_owner_status` cannot serve because it orders by `status` first.
+    // eslint-disable-next-line @convex-dev/no-duplicate-indexes
     .index("by_ownerSubject", ["ownerSubject"])
     // Per-owner live-task cap. Counting through `by_ownerSubject` would
     // read every task the owner ever created (and take a read dependency
