@@ -855,4 +855,69 @@ describe("registry", () => {
       );
     });
   });
+
+  test("a legacy config row close to 1 MiB shrinks on its first fingerprint write", async () => {
+    // A row as written by releases up to 2.1.1, where each fingerprint is
+    // the catalog JSON itself, ~14 bytes under the document limit. The
+    // tools digest (71 bytes) is longer than the empty legacy tools value
+    // (40 bytes) it replaces, so keeping the large legacy resources value
+    // would push the row over the limit and fail every sync.
+    const legacyTools = '{"resolver":4,"rules":1,"normalized":[]}';
+    const legacyResources = '[{"uri":"' + "x".repeat(1048380) + '"}]';
+    const digest = "sha256:" + "0".repeat(64);
+    const t = convexTest(schema, modules);
+
+    // The premise: the large legacy value next to the digest does not fit.
+    await expect(
+      t.run(async (ctx) => {
+        await ctx.db.insert("config", {
+          toolsFingerprint: digest,
+          resourcesFingerprint: legacyResources,
+          templatesFingerprint: "[]",
+        });
+      }),
+    ).rejects.toThrow(/too large/);
+
+    await t.run(async (ctx) => {
+      await ctx.db.insert("config", {
+        toolsFingerprint: legacyTools,
+        resourcesFingerprint: legacyResources,
+        templatesFingerprint: "[]",
+      });
+    });
+    await t.run(async (ctx) => {
+      await ctx.runMutation(api.registry.replaceTools, {
+        tools: [],
+        fingerprint: digest,
+      });
+      expect(await ctx.runQuery(api.registry.getToolsFingerprint, {})).toBe(
+        digest,
+      );
+      // Dropped rather than kept: a legacy value never matches a digest,
+      // so its catalog re-syncs on the next sync either way.
+      expect(
+        await ctx.runQuery(api.registry.getResourcesFingerprint, {}),
+      ).toBeNull();
+      expect(
+        await ctx.runQuery(api.registry.getResourceTemplatesFingerprint, {}),
+      ).toBeNull();
+    });
+  });
+
+  test("an opaque fingerprint a host passes itself survives other fingerprint writes", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.runMutation(api.registry.replaceResourceTemplates, {
+        templates: [],
+        fingerprint: "[revision-42]",
+      });
+      await ctx.runMutation(api.registry.replaceResources, {
+        resources: [],
+        fingerprint: "sha256:" + "1".repeat(64),
+      });
+      expect(
+        await ctx.runQuery(api.registry.getResourceTemplatesFingerprint, {}),
+      ).toBe("[revision-42]");
+    });
+  });
 });

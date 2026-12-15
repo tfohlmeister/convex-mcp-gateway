@@ -4,7 +4,7 @@ import { createFunctionHandle, type FunctionReference } from "convex/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import schema from "./schema.js";
 import { api, components, internal } from "./_generated/api.js";
-import { McpGateway } from "convex-mcp-gateway";
+import { McpGateway, defineMcpQuery } from "convex-mcp-gateway";
 import {
   conformancePrompts,
   conformanceResourceTemplates,
@@ -2611,6 +2611,165 @@ describe("declarative tools option (auto-sync on initialize)", () => {
     // the sync is skipped and the drift survives. (If the fingerprint had
     // been dropped, this initialize would re-sync and wipe drift_tool.)
     const session = await initialize(t);
+    const res = await rpc(t, session, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/list",
+    });
+    const body = (await res.json()) as {
+      result: { tools: Array<{ name: string }> };
+    };
+    expect(body.result.tools.map((tool) => tool.name).sort()).toEqual([
+      "drift_tool",
+      "invoices_summary",
+    ]);
+  });
+});
+
+// =================================================================
+// Catalog fingerprints are fixed-size digests. The config row is a
+// singleton, so a fingerprint that held the catalog itself pushed that
+// row past Convex's 1 MiB document limit once the catalog grew, and
+// every request failed in the sync (#89).
+// =================================================================
+describe("catalog fingerprints are fixed-size digests", () => {
+  const DIGEST = /^sha256:[0-9a-f]{64}$/;
+
+  async function fingerprints(t: ReturnType<typeof newTest>) {
+    return await t.run(async (ctx) => ({
+      tools: await ctx.runQuery(
+        components.mcpGateway.registry.getToolsFingerprint,
+        {},
+      ),
+      resources: await ctx.runQuery(
+        components.mcpGateway.registry.getResourcesFingerprint,
+        {},
+      ),
+      templates: await ctx.runQuery(
+        components.mcpGateway.registry.getResourceTemplatesFingerprint,
+        {},
+      ),
+    }));
+  }
+
+  test("a catalog larger than 1 MiB stores a digest, not the catalog", async () => {
+    const t = newTest();
+    const gateway = new McpGateway(components.mcpGateway);
+    const bigTools = Array.from({ length: 300 }, (_, i) =>
+      defineMcpQuery({
+        name: `bulk_${i}`,
+        description: `Bulk tool ${i}. ` + "x".repeat(4000),
+        fn: api.invoices.summary,
+        args: {},
+        metadata: { public: true },
+      }),
+    );
+    expect(JSON.stringify(bigTools).length).toBeGreaterThan(1024 * 1024);
+
+    // Driven through handleMcpRequest directly rather than t.fetch, because
+    // the example mounts all share the fixed example catalog.
+    await t.run(async (ctx) => {
+      const res = await gateway.handleMcpRequest(
+        {
+          ...ctx,
+          runAction: async () => {
+            throw new Error("initialize runs no action");
+          },
+        },
+        new Request("https://example.test/mcp/", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "initialize",
+            params: { protocolVersion: "2025-06-18" },
+          }),
+        }),
+        { authorize: async () => ({ allowed: true }), tools: bigTools },
+      );
+      expect(res.status).toBe(200);
+      const stored = await ctx.runQuery(
+        components.mcpGateway.registry.listTools,
+        {},
+      );
+      expect(stored).toHaveLength(300);
+    });
+
+    expect((await fingerprints(t)).tools).toMatch(DIGEST);
+  });
+
+  test("a config row holding legacy raw-JSON fingerprints re-syncs once, then stays in sync", async () => {
+    const t = newTest();
+    // Fingerprints as written by releases up to 2.1.1: the normalized
+    // catalog JSON itself. Each seeding write clears the legacy values of
+    // the other two fields (putConfigFingerprint), so the row entering the
+    // first initialize holds a legacy templates value and no tools or
+    // resources fingerprint; the component test "a legacy config row close
+    // to 1 MiB ..." covers a row holding several legacy values at once.
+    await t.run(async (ctx) => {
+      await ctx.runMutation(components.mcpGateway.registry.replaceTools, {
+        tools: [],
+        fingerprint: '{"resolver":4,"rules":1,"normalized":[]}',
+      });
+      await ctx.runMutation(components.mcpGateway.registry.replaceResources, {
+        resources: [],
+        fingerprint: "[]",
+      });
+      await ctx.runMutation(
+        components.mcpGateway.registry.replaceResourceTemplates,
+        { templates: [], fingerprint: "[]" },
+      );
+    });
+
+    // First request after the upgrade: the legacy values never equal a
+    // digest, so the catalog is re-synced and the digest replaces them.
+    await initialize(t);
+    const afterUpgrade = await fingerprints(t);
+    expect(afterUpgrade.tools).toMatch(DIGEST);
+    expect(afterUpgrade.resources).toMatch(DIGEST);
+    expect(afterUpgrade.templates).toMatch(DIGEST);
+
+    // Out-of-band drift in all three catalogs that does not touch the
+    // fingerprints. A sync that kept firing on every request would wipe it.
+    await t.run(async (ctx) => {
+      const handle = await createFunctionHandle(api.invoices.summary);
+      await ctx.runMutation(components.mcpGateway.registry.registerTool, {
+        name: "drift_tool",
+        description: "injected after the upgrade sync",
+        kind: "query",
+        functionHandle: handle,
+        inputSchema: { type: "object" },
+        metadata: { public: true },
+      });
+      await ctx.runMutation(components.mcpGateway.registry.registerResource, {
+        uri: "drift://resource",
+        name: "drift-resource",
+      });
+      await ctx.runMutation(
+        components.mcpGateway.registry.registerResourceTemplate,
+        { uriTemplate: "drift://{id}", name: "drift-template" },
+      );
+    });
+
+    const session = await initialize(t);
+    expect(await fingerprints(t)).toEqual(afterUpgrade);
+    await t.run(async (ctx) => {
+      const uris = (
+        await ctx.runQuery(components.mcpGateway.registry.listResources, {})
+      ).map((resource: { uri: string }) => resource.uri);
+      expect(uris).toContain("drift://resource");
+      const uriTemplates = (
+        await ctx.runQuery(
+          components.mcpGateway.registry.listResourceTemplates,
+          {},
+        )
+      ).map((template: { uriTemplate: string }) => template.uriTemplate);
+      expect(uriTemplates).toContain("drift://{id}");
+    });
     const res = await rpc(t, session, {
       jsonrpc: "2.0",
       id: 2,

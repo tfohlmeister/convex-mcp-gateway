@@ -854,7 +854,26 @@ function declaredResourcesFromProviders(
     .map((provider) => provider.resource);
 }
 
-function resourcesFingerprint(resources: McpResourceDescriptor[]): string {
+/**
+ * The value stored as a catalog fingerprint on the singleton config row: a
+ * fixed 71-character `sha256:<hex>` digest of the normalized catalog, so the
+ * row stays small however large the catalog grows. A legacy raw-JSON value
+ * on an upgraded row never equals it and re-syncs once (docs/architecture.md).
+ */
+async function catalogDigest(serialized: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(serialized),
+  );
+  const hex = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return `sha256:${hex}`;
+}
+
+async function resourcesFingerprint(
+  resources: McpResourceDescriptor[],
+): Promise<string> {
   const normalized = resources
     .map((resource) => ({
       uri: resource.uri,
@@ -864,7 +883,7 @@ function resourcesFingerprint(resources: McpResourceDescriptor[]): string {
       metadata: resource.metadata ?? null,
     }))
     .sort((a, b) => (a.uri < b.uri ? -1 : a.uri > b.uri ? 1 : 0));
-  return JSON.stringify(normalized);
+  return await catalogDigest(JSON.stringify(normalized));
 }
 
 async function syncDeclaredResources(
@@ -872,7 +891,7 @@ async function syncDeclaredResources(
   component: ComponentApi,
   resources: McpResourceDescriptor[],
 ): Promise<void> {
-  const fingerprint = resourcesFingerprint(resources);
+  const fingerprint = await resourcesFingerprint(resources);
   const current = await ctx.runQuery(
     component.registry.getResourcesFingerprint,
     {},
@@ -899,9 +918,9 @@ function declaredResourceTemplatesFromProviders(
   );
 }
 
-function resourceTemplatesFingerprint(
+async function resourceTemplatesFingerprint(
   templates: McpResourceTemplate[],
-): string {
+): Promise<string> {
   const normalized = templates
     .map((template) => ({
       uriTemplate: template.uriTemplate,
@@ -921,7 +940,7 @@ function resourceTemplatesFingerprint(
           ? 1
           : 0,
     );
-  return JSON.stringify(normalized);
+  return await catalogDigest(JSON.stringify(normalized));
 }
 
 async function syncDeclaredResourceTemplates(
@@ -929,7 +948,7 @@ async function syncDeclaredResourceTemplates(
   component: ComponentApi,
   templates: McpResourceTemplate[],
 ): Promise<void> {
-  const fingerprint = resourceTemplatesFingerprint(templates);
+  const fingerprint = await resourceTemplatesFingerprint(templates);
   const current = await ctx.runQuery(
     component.registry.getResourceTemplatesFingerprint,
     {},
@@ -1324,7 +1343,9 @@ const CATALOG_RULES_VERSION = 1;
  * field the registry stores plus the target function's name, sorted by
  * tool name so reordering the source array doesn't churn it.
  */
-function toolsFingerprint(tools: McpToolRegistration[]): string {
+async function toolsFingerprint(
+  tools: McpToolRegistration[],
+): Promise<string> {
   const normalized = tools
     .map((tool) => ({
       name: tool.name,
@@ -1349,11 +1370,13 @@ function toolsFingerprint(tools: McpToolRegistration[]): string {
   // advertising schemas resolved by the old rules indefinitely. Folding
   // the resolver version in makes such a change self-healing: the next
   // request re-syncs the catalog.
-  return JSON.stringify({
-    resolver: SCHEMA_RESOLVER_VERSION,
-    rules: CATALOG_RULES_VERSION,
-    normalized,
-  });
+  return await catalogDigest(
+    JSON.stringify({
+      resolver: SCHEMA_RESOLVER_VERSION,
+      rules: CATALOG_RULES_VERSION,
+      normalized,
+    }),
+  );
 }
 
 /**
@@ -1376,7 +1399,7 @@ async function syncDeclaredTools(
   assertToolIcons(tools);
   assertTaskAuditCompatibility(tools);
   assertMrtrToolInvariants(tools);
-  const fingerprint = toolsFingerprint(tools);
+  const fingerprint = await toolsFingerprint(tools);
   const current = await ctx.runQuery(
     component.registry.getToolsFingerprint,
     {},

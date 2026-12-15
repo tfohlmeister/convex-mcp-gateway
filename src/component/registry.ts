@@ -645,10 +645,18 @@ async function patchConfigRow(
 /**
  * Set exactly one declarative fingerprint (`undefined` clears it) on the
  * singleton config row, preserving the OAuth fields and the other two
- * fingerprints. The single source of truth for the `replace*`/`clearAll*`
+ * fingerprints unless they hold a legacy value (below). The single source of truth for the `replace*`/`clearAll*`
  * config writes, so adding a future fingerprint touches only this helper.
  * No-ops when the value is already current (so clearing an unset fingerprint
  * never writes), matching the prior hand-written call sites.
+ *
+ * Every write also drops a legacy raw-JSON value (see `isLegacyFingerprint`)
+ * from the other two fields, so the row only shrinks on its first write after
+ * an upgrade. Keeping it would let a legacy row already close to the 1 MiB
+ * document limit grow past it when this field's value is longer than the one
+ * it replaces, failing every sync before the large field gets its turn.
+ * Dropping it costs nothing: a legacy value never matches a digest, so its own
+ * catalog re-syncs on the next sync either way.
  */
 async function putConfigFingerprint(
   ctx: MutationCtx,
@@ -666,11 +674,30 @@ async function putConfigFingerprint(
     authServerUrl: cfg.authServerUrl,
     resourceUrl: cfg.resourceUrl,
     authorizerHandle: cfg.authorizerHandle,
-    toolsFingerprint: cfg.toolsFingerprint,
-    resourcesFingerprint: cfg.resourcesFingerprint,
-    templatesFingerprint: cfg.templatesFingerprint,
+    toolsFingerprint: withoutLegacy(cfg.toolsFingerprint),
+    resourcesFingerprint: withoutLegacy(cfg.resourcesFingerprint),
+    templatesFingerprint: withoutLegacy(cfg.templatesFingerprint),
     [field]: value,
   });
+}
+
+/**
+ * A fingerprint as stored by releases up to 2.1.1: the normalized catalog
+ * JSON itself rather than the `sha256:` digest the client stores now. Tools
+ * serialized as `{"resolver":...}`, resources and templates as an array of
+ * objects or `[]`. Matched on that exact shape so an opaque fingerprint a
+ * host passes to `replace*` itself is kept.
+ */
+function isLegacyFingerprint(value: string): boolean {
+  return (
+    value.startsWith('{"resolver":') ||
+    value.startsWith('[{"uri') ||
+    value === "[]"
+  );
+}
+
+function withoutLegacy(value: string | undefined): string | undefined {
+  return value !== undefined && isLegacyFingerprint(value) ? undefined : value;
 }
 
 /**
