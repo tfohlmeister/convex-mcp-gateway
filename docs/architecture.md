@@ -435,8 +435,19 @@ has no handshake to hang the sync on. The sync is change-detected: the
 gateway fingerprints the list (function names + schemas + protocol
 metadata + metadata, no handle creation) and compares it against the
 `config.toolsFingerprint` stored at the last sync. On a match it does
-nothing, so the steady-state cost is a single cheap lookup; only an
-actual change triggers the atomic `replaceTools`.
+nothing, so the steady-state cost is serializing and hashing the list in
+memory plus a single cheap lookup; only an actual change triggers the
+atomic `replaceTools`.
+
+The stored fingerprint (like `resourcesFingerprint` and
+`templatesFingerprint`) is a `sha256:<hex>` digest of the normalized
+catalog JSON, not the JSON itself, so the singleton `config` row stays a
+few hundred bytes however large the catalog is. Config rows written by
+releases up to 2.1.1 hold the raw JSON instead; that value never equals
+a digest, so the first request after upgrading re-syncs each declared
+catalog once and stores the digest. Each fingerprint write also drops the
+raw JSON from the other two fields, so a row close to the 1 MiB limit
+only shrinks during that re-sync. No migration step is needed.
 
 A malformed catalog (a duplicate tool name, an `x-mcp-header`
 annotation that isn't statically reachable through `properties`, or a

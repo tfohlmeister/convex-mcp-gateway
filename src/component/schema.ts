@@ -201,6 +201,14 @@ export default defineSchema({
      * `initialize`). Set by the declarative sync, cleared by the
      * imperative `register` path. Optional: absent means "never synced
      * declaratively".
+     *
+     * All three fingerprints hold a fixed-size `sha256:<hex>` digest of
+     * the normalized catalog, never the catalog itself, so this row stays
+     * small however large the catalog grows. Rows from releases up to
+     * 2.1.1 may still hold raw catalog JSON; a write to one fingerprint
+     * clears such a value from the other two, so absent can also mean
+     * "re-sync on the next request". See `putConfigFingerprint` in
+     * registry.ts and docs/architecture.md.
      */
     toolsFingerprint: v.optional(v.string()),
     /**

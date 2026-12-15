@@ -215,7 +215,9 @@ costs a single cheap lookup per connect, not a rewrite.
 > fields, so the first `initialize` after this upgrade sees a changed
 > fingerprint and rewrites the registry once, even if your tool list is
 > unchanged. This is a single extra mutation on the first connect. No
-> action is necessary.
+> action is necessary. Upgrading past 2.1.1 does the same once, because
+> the stored fingerprint changes from the catalog JSON to a fixed-size
+> digest.
 
 > **Imperative alternative.** If you'd rather populate the registry from
 > a mutation (dynamic/plugin catalogs), call `gateway.register(ctx,
