@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.2](https://github.com/tfohlmeister/convex-mcp-gateway/compare/v2.1.1...v2.1.2) (2026-12-15)
+
+
+### Bug Fixes
+
+* store catalog fingerprints as SHA-256 digests ([#92](https://github.com/tfohlmeister/convex-mcp-gateway/issues/92)) ([aa3e527](https://github.com/tfohlmeister/convex-mcp-gateway/commit/aa3e52778847dfa343365a6c06d902a3fe07205b)), refs [#89](https://github.com/tfohlmeister/convex-mcp-gateway/issues/89)
+
 ## [2.1.1](https://github.com/tfohlmeister/convex-mcp-gateway/compare/v2.1.0...v2.1.1) (2026-10-07)
 
 
